@@ -7,14 +7,17 @@ import {
   durationLabel,
   fmtRange,
   minutesOf,
+  paymentState,
   zoned,
 } from '../lib/schedule'
+import { PaidBadge } from './ScheduleSegment'
 import {
   cancelBooking,
   deleteBlock,
   deleteBooking,
   describeWriteError,
   fetchOnlineDetails,
+  setBookingPaid,
 } from '../lib/api'
 
 /**
@@ -80,6 +83,7 @@ export function DetailPanel({
   const start = zoned(row.start_time)
   const end = zoned(row.end_time)
   const cancelled = isBooking && row.status === 'cancelled'
+  const payment = isBooking ? paymentState(row) : null
 
   async function runAction(fn) {
     setBusy(true)
@@ -184,6 +188,27 @@ export function DetailPanel({
                 }
               >
                 {cancelled ? 'Cancelled' : 'Confirmed'}
+              </span>
+            </Row>
+          )}
+
+          {isBooking && !cancelled && (
+            <Row label="Payment">
+              <span className="flex flex-wrap items-center gap-2">
+                <PaidBadge state={payment} />
+                {payment === 'online' && (
+                  <span className="text-xs text-fg-subtle">Paid by card when booking</span>
+                )}
+                {payment !== 'online' && editable && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => runAction(() => setBookingPaid(row.id, payment !== 'paid'))}
+                    className="rounded-md px-2 py-0.5 text-xs font-semibold text-fg-muted ring-1 ring-line transition-colors hover:text-fg hover:ring-line-strong disabled:opacity-50"
+                  >
+                    {payment === 'paid' ? 'Mark as not paid' : 'Mark as paid'}
+                  </button>
+                )}
               </span>
             </Row>
           )}

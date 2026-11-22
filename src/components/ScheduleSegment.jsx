@@ -1,4 +1,4 @@
-import { SEGMENT_STYLES, durationLabel, fmtRange } from '../lib/schedule'
+import { PAYMENT_LABELS, SEGMENT_STYLES, durationLabel, fmtRange, paymentState } from '../lib/schedule'
 
 /**
  * One block in a day column.
@@ -55,7 +55,10 @@ export function ScheduleSegment({ segment, onSelect, canEdit }) {
       }`}
     >
       <div className="flex items-baseline justify-between gap-1">
-        <span className="truncate text-xs font-semibold">{title}</span>
+        <span className="flex min-w-0 items-baseline gap-1.5">
+          <span className="truncate text-xs font-semibold">{title}</span>
+          {isBooking && <PaidBadge state={paymentState(segment.row)} compact={compact} />}
+        </span>
         {!compact && canEdit && (
           <span className="shrink-0 text-[10px] font-medium opacity-50">
             edit
@@ -93,5 +96,26 @@ export function Legend() {
         </span>
       ))}
     </div>
+  )
+}
+
+/** "Paid" / "Not paid" next to the student's name. Short slots get a dot. */
+export function PaidBadge({ state, compact = false }) {
+  const tone =
+    state === 'unpaid'
+      ? 'bg-amber-500/15 text-amber-300 ring-amber-500/30'
+      : 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30'
+  if (compact) {
+    return (
+      <span
+        title={PAYMENT_LABELS[state]}
+        className={`h-1.5 w-1.5 shrink-0 self-center rounded-full ${state === 'unpaid' ? 'bg-amber-400' : 'bg-emerald-400'}`}
+      />
+    )
+  }
+  return (
+    <span className={`shrink-0 rounded px-1 text-[10px] font-semibold leading-4 ring-1 ${tone}`}>
+      {state === 'online' ? 'Paid' : PAYMENT_LABELS[state]}
+    </span>
   )
 }

@@ -91,6 +91,15 @@ export function CalendarIcon() {
   )
 }
 
+export function SearchIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-4 w-4 shrink-0">
+      <circle cx="9" cy="9" r="5.5" />
+      <path d="M13.5 13.5L17 17" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 export function InboxIcon() {
   return (
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-4 w-4 shrink-0">

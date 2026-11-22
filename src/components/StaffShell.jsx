@@ -7,6 +7,7 @@ import {
   CalendarIcon,
   InboxIcon,
   PhoneIcon,
+  SearchIcon,
   Sidebar,
   SignOutIcon,
   TagIcon,
@@ -54,6 +55,7 @@ export function StaffShell({ children }) {
   const items = useMemo(() => {
     const list = [
       { to: '/schedule', label: 'Schedule', icon: <CalendarIcon /> },
+      { to: '/students', label: 'Students', icon: <SearchIcon /> },
     ]
     if (isAdmin) {
       list.push(

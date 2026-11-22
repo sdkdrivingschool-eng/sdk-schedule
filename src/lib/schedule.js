@@ -255,6 +255,17 @@ export function canWrite(profile, row) {
 }
 
 /**
+ * Payment state of a lesson. Online bookings are paid through Stripe before
+ * they exist; everything else uses the paid flag staff tick themselves.
+ */
+export function paymentState(row) {
+  if (row.source === 'online') return 'online'
+  return row.paid ? 'paid' : 'unpaid'
+}
+
+export const PAYMENT_LABELS = { online: 'Paid online', paid: 'Paid', unpaid: 'Not paid' }
+
+/**
  * How a profile's role reads in the UI.
  *
  * Role and admin rights are separate columns, so an instructor can hold admin

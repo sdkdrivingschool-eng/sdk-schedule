@@ -50,6 +50,7 @@ export function BookingModal({
   const [time, setTime] = useState('09:00')
   const [duration, setDuration] = useState(DEFAULT_DURATION)
   const [notes, setNotes] = useState('')
+  const [paid, setPaid] = useState(false)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
 
@@ -69,6 +70,7 @@ export function BookingModal({
       setTime(`${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`)
       setDuration(Math.round((end - start) / 60000))
       setNotes(editing.notes ?? '')
+      setPaid(Boolean(editing.paid))
     } else {
       const start = initial.start ? zoned(initial.start) : nowZoned()
       setStudentName('')
@@ -84,6 +86,7 @@ export function BookingModal({
       )
       setDuration(DEFAULT_DURATION)
       setNotes('')
+      setPaid(false)
     }
 
     setError(null)
@@ -153,6 +156,8 @@ export function BookingModal({
         start_time: preview.start.toISOString(),
         end_time: preview.end.toISOString(),
         notes: notes.trim() || null,
+        // Online lessons are paid through Stripe; leave their flag alone.
+        ...(editing?.source === 'online' ? {} : { paid }),
       }
 
       if (editing) {
@@ -287,6 +292,19 @@ export function BookingModal({
             className={inputClass}
           />
         </Field>
+
+        {editing?.source !== 'online' && (
+          <label className="flex items-center gap-2.5 text-sm text-fg">
+            <input
+              type="checkbox"
+              checked={paid}
+              onChange={(e) => setPaid(e.target.checked)}
+              className="h-4 w-4 accent-white"
+            />
+            Paid
+            <span className="text-xs text-fg-subtle">— tick once the student has paid for this lesson</span>
+          </label>
+        )}
 
         <ErrorNote>{error}</ErrorNote>
       </form>

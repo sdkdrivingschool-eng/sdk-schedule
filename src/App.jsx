@@ -9,6 +9,7 @@ import { Button, Spinner } from './components/ui'
 const Unassigned = lazy(() => import('./pages/Unassigned'))
 const Requests = lazy(() => import('./pages/Requests'))
 const Packages = lazy(() => import('./pages/Packages'))
+const Students = lazy(() => import('./pages/Students'))
 
 // Public, no-login customer pages — their own chunk, so a customer never
 // downloads the staff app and staff never download the booking flow.
@@ -124,6 +125,14 @@ export default function App() {
           element={
             <RequireAuth>
               <Schedule />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/students"
+          element={
+            <RequireAuth>
+              <Students />
             </RequireAuth>
           }
         />

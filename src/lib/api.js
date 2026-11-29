@@ -204,19 +204,26 @@ export async function setBookingPaid(id, paid) {
 }
 
 /**
- * Every lesson for students whose name contains `query`, newest first.
- * Cancelled and abandoned bookings are left out.
+ * Lessons for the Students page, newest first. `query` matches part of the
+ * student's name (optional); `payment` is 'all', 'paid' or 'unpaid'. Online
+ * bookings count as paid (Stripe). Cancelled and abandoned bookings are left
+ * out.
  */
-export async function searchStudentLessons(query) {
-  // % and _ are wildcards in ILIKE; a name containing them should match literally.
-  const term = query.trim().replace(/[\\%_]/g, (c) => `\\${c}`)
-  const { data, error } = await supabase
+export async function searchStudentLessons({ query = '', payment = 'all' } = {}) {
+  let q = supabase
     .from('bookings')
     .select('id, student_name, student_phone, start_time, end_time, status, paid, source, instructor_id, created_by')
     .eq('status', 'confirmed')
-    .ilike('student_name', `%${term}%`)
-    .order('start_time', { ascending: false })
-    .limit(500)
+
+  const term = query.trim()
+  if (term) {
+    // % and _ are wildcards in ILIKE; a name containing them should match literally.
+    q = q.ilike('student_name', `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`)
+  }
+  if (payment === 'paid') q = q.or('paid.eq.true,source.eq.online')
+  if (payment === 'unpaid') q = q.eq('paid', false).neq('source', 'online')
+
+  const { data, error } = await q.order('start_time', { ascending: false }).limit(2000)
   if (error) throw error
   return data ?? []
 }

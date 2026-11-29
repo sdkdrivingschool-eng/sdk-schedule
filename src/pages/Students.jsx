@@ -18,7 +18,8 @@ import {
 /**
  * Look up a student by name: every lesson they've had or have booked, how
  * many hours, and which lessons are paid — the paper-diary "paid / not paid"
- * column, kept in the app.
+ * column, kept in the app. The Paid / Not paid filter works with or without a
+ * name, so staff can list everyone who still owes.
  */
 export default function Students() {
   return (
@@ -29,11 +30,20 @@ export default function Students() {
 }
 
 const MIN_CHARS = 2
+const PAYMENT_FILTERS = [
+  { value: 'all', label: 'All' },
+  { value: 'paid', label: 'Paid' },
+  { value: 'unpaid', label: 'Not paid' },
+]
 
 function StudentsScreen() {
   const { profile } = useAuth()
   const [params, setParams] = useSearchParams()
   const [query, setQuery] = useState(params.get('q') ?? '')
+  const [payment, setPayment] = useState(() =>
+    ['paid', 'unpaid'].includes(params.get('pay')) ? params.get('pay') : 'all',
+  )
+  const [taughtOnly, setTaughtOnly] = useState(params.get('taught') === '1')
   const [rows, setRows] = useState([])
   const [names, setNames] = useState(new Map())
   const [loading, setLoading] = useState(false)
@@ -46,36 +56,54 @@ function StudentsScreen() {
       .catch(() => {})
   }, [])
 
-  // Search as you type, after a short pause; the term stays in the URL.
+  const term = query.trim()
+  const filtering = payment !== 'all'
+  const searching = term.length >= MIN_CHARS || filtering
+
+  // Search as you type, after a short pause; term and filter stay in the URL.
   useEffect(() => {
-    const term = query.trim()
     const id = setTimeout(() => {
-      setParams(term ? { q: term } : {}, { replace: true })
-      if (term.length < MIN_CHARS) {
+      const next = {}
+      if (term) next.q = term
+      if (filtering) next.pay = payment
+      if (payment === 'unpaid' && taughtOnly) next.taught = '1'
+      setParams(next, { replace: true })
+      if (!searching) {
         setRows([])
         setError(null)
         return
       }
       setLoading(true)
       setError(null)
-      searchStudentLessons(term)
+      searchStudentLessons({ query: term.length >= MIN_CHARS ? term : '', payment })
         .then(setRows)
         .catch((err) => setError(describeWriteError(err)))
         .finally(() => setLoading(false))
     }, 300)
     return () => clearTimeout(id)
-  }, [query, setParams])
+  }, [term, payment, taughtOnly, filtering, searching, setParams])
 
   // One card per student; "Ali" may match "Ali Khan" and "Alice Smith".
   const students = useMemo(() => {
+    const now = new Date()
     const groups = new Map()
     for (const r of rows) {
+      if (payment === 'unpaid' && taughtOnly && new Date(r.end_time) > now) continue
       const key = r.student_name.trim().toLowerCase()
       if (!groups.has(key)) groups.set(key, { name: r.student_name.trim(), lessons: [] })
       groups.get(key).lessons.push(r)
     }
-    return [...groups.values()]
-  }, [rows])
+    const list = [...groups.values()]
+    // Not paid: whoever owes for the most lessons first. Otherwise A-Z.
+    if (payment === 'unpaid') {
+      list.sort((a, b) => b.lessons.length - a.lessons.length || a.name.localeCompare(b.name))
+    } else if (filtering) {
+      list.sort((a, b) => a.name.localeCompare(b.name))
+    }
+    return list
+  }, [rows, payment, taughtOnly, filtering])
+
+  const lessonCount = students.reduce((n, st) => n + st.lessons.length, 0)
 
   async function togglePaid(row) {
     const next = !row.paid
@@ -92,10 +120,11 @@ function StudentsScreen() {
     }
   }
 
-  const term = query.trim()
-
   return (
-    <StaffPage title="Students" subtitle="Search a name to see all their lessons and who has paid.">
+    <StaffPage
+      title="Students"
+      subtitle="Search a name, or pick Paid / Not paid to list everyone, to see lessons and who has paid."
+    >
       <div className="relative max-w-md">
         <input
           type="search"
@@ -118,20 +147,73 @@ function StudentsScreen() {
         </svg>
       </div>
 
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div role="radiogroup" aria-label="Payment" className="flex gap-1.5">
+          {PAYMENT_FILTERS.map((f) => {
+            const active = payment === f.value
+            return (
+              <button
+                key={f.value}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => setPayment(f.value)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-150 active:scale-95 ${
+                  active
+                    ? f.value === 'unpaid'
+                      ? 'bg-amber-400 text-black'
+                      : f.value === 'paid'
+                        ? 'bg-emerald-400 text-black'
+                        : 'bg-accent text-black'
+                    : 'border border-line bg-surface text-fg-muted hover:border-line-strong hover:text-fg'
+                }`}
+              >
+                {f.label}
+              </button>
+            )
+          })}
+        </div>
+        {payment === 'unpaid' && (
+          <label className="flex items-center gap-2 text-xs text-fg-muted">
+            <input
+              type="checkbox"
+              checked={taughtOnly}
+              onChange={(e) => setTaughtOnly(e.target.checked)}
+              className="h-3.5 w-3.5 accent-white"
+            />
+            Only lessons already taught
+          </label>
+        )}
+      </div>
+
       <div className="mt-3">
         <ErrorNote>{error}</ErrorNote>
       </div>
 
+      {searching && !loading && students.length > 0 && (
+        <p className="mt-3 text-sm text-fg-muted">
+          <strong className="text-fg">{students.length}</strong>{' '}
+          {students.length === 1 ? 'student' : 'students'} ·{' '}
+          <strong className="text-fg">{lessonCount}</strong>{' '}
+          {payment === 'unpaid' ? 'unpaid ' : payment === 'paid' ? 'paid ' : ''}
+          {lessonCount === 1 ? 'lesson' : 'lessons'}
+        </p>
+      )}
+
       <div className="mt-4 space-y-4">
-        {term.length < MIN_CHARS ? (
-          <p className="text-sm text-fg-subtle">Type at least {MIN_CHARS} letters of a name.</p>
+        {!searching ? (
+          <p className="text-sm text-fg-subtle">
+            Type at least {MIN_CHARS} letters of a name, or pick Paid / Not paid.
+          </p>
         ) : loading && rows.length === 0 ? (
           <div className="flex justify-center py-10 text-fg-subtle">
             <Spinner className="h-5 w-5" />
           </div>
         ) : students.length === 0 ? (
           <p className="rounded-xl bg-surface p-6 text-center text-sm text-fg-subtle ring-1 ring-line">
-            No lessons found for “{term}”.
+            {filtering
+              ? `No ${payment === 'unpaid' ? 'unpaid' : 'paid'} lessons${term.length >= MIN_CHARS ? ` for “${term}”` : ''}.`
+              : `No lessons found for “${term}”.`}
           </p>
         ) : (
           students.map((s) => (

@@ -205,11 +205,12 @@ export async function setBookingPaid(id, paid) {
 
 /**
  * Lessons for the Students page, newest first. `query` matches part of the
- * student's name (optional); `payment` is 'all', 'paid' or 'unpaid'. Online
+ * student's name (optional); `payment` is 'all', 'paid' or 'unpaid';
+ * `instructorId` limits it to one instructor's lessons. Online
  * bookings count as paid (Stripe). Cancelled and abandoned bookings are left
  * out.
  */
-export async function searchStudentLessons({ query = '', payment = 'all' } = {}) {
+export async function searchStudentLessons({ query = '', payment = 'all', instructorId = null } = {}) {
   let q = supabase
     .from('bookings')
     .select('id, student_name, student_phone, start_time, end_time, status, paid, source, instructor_id, created_by')
@@ -220,6 +221,7 @@ export async function searchStudentLessons({ query = '', payment = 'all' } = {})
     // % and _ are wildcards in ILIKE; a name containing them should match literally.
     q = q.ilike('student_name', `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`)
   }
+  if (instructorId) q = q.eq('instructor_id', instructorId)
   if (payment === 'paid') q = q.or('paid.eq.true,source.eq.online')
   if (payment === 'unpaid') q = q.eq('paid', false).neq('source', 'online')
 

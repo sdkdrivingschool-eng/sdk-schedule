@@ -37,9 +37,14 @@ const PAYMENT_FILTERS = [
 ]
 
 function StudentsScreen() {
-  const { profile } = useAuth()
+  const { profile, isAdmin } = useAuth()
   const [params, setParams] = useSearchParams()
   const [query, setQuery] = useState(params.get('q') ?? '')
+  // Instructors start on their own students; admins on everyone.
+  const [who, setWho] = useState(
+    () => params.get('who') ?? (!isAdmin && profile?.role === 'instructor' ? profile.id : 'all'),
+  )
+  const [instructors, setInstructors] = useState([])
   const [payment, setPayment] = useState(() =>
     ['paid', 'unpaid'].includes(params.get('pay')) ? params.get('pay') : 'all',
   )
@@ -52,13 +57,17 @@ function StudentsScreen() {
 
   useEffect(() => {
     fetchUsers()
-      .then((users) => setNames(new Map(users.map((u) => [u.id, u.name]))))
+      .then((users) => {
+        setNames(new Map(users.map((u) => [u.id, u.name])))
+        setInstructors(users.filter((u) => u.role === 'instructor' && u.active !== false))
+      })
       .catch(() => {})
   }, [])
 
   const term = query.trim()
   const filtering = payment !== 'all'
-  const searching = term.length >= MIN_CHARS || filtering
+  const instructorId = who === 'all' ? null : who
+  const searching = term.length >= MIN_CHARS || filtering || Boolean(instructorId)
 
   // Search as you type, after a short pause; term and filter stay in the URL.
   useEffect(() => {
@@ -66,6 +75,7 @@ function StudentsScreen() {
       const next = {}
       if (term) next.q = term
       if (filtering) next.pay = payment
+      if (who !== 'all') next.who = who
       if (payment === 'unpaid' && taughtOnly) next.taught = '1'
       setParams(next, { replace: true })
       if (!searching) {
@@ -75,13 +85,13 @@ function StudentsScreen() {
       }
       setLoading(true)
       setError(null)
-      searchStudentLessons({ query: term.length >= MIN_CHARS ? term : '', payment })
+      searchStudentLessons({ query: term.length >= MIN_CHARS ? term : '', payment, instructorId })
         .then(setRows)
         .catch((err) => setError(describeWriteError(err)))
         .finally(() => setLoading(false))
     }, 300)
     return () => clearTimeout(id)
-  }, [term, payment, taughtOnly, filtering, searching, setParams])
+  }, [term, payment, taughtOnly, who, instructorId, filtering, searching, setParams])
 
   // One card per student; "Ali" may match "Ali Khan" and "Alice Smith".
   const students = useMemo(() => {
@@ -97,11 +107,11 @@ function StudentsScreen() {
     // Not paid: whoever owes for the most lessons first. Otherwise A-Z.
     if (payment === 'unpaid') {
       list.sort((a, b) => b.lessons.length - a.lessons.length || a.name.localeCompare(b.name))
-    } else if (filtering) {
+    } else if (filtering || instructorId) {
       list.sort((a, b) => a.name.localeCompare(b.name))
     }
     return list
-  }, [rows, payment, taughtOnly, filtering])
+  }, [rows, payment, taughtOnly, filtering, instructorId])
 
   const lessonCount = students.reduce((n, st) => n + st.lessons.length, 0)
 
@@ -145,6 +155,17 @@ function StudentsScreen() {
           <circle cx="9" cy="9" r="5.5" />
           <path d="M13.5 13.5L17 17" strokeLinecap="round" />
         </svg>
+      </div>
+
+      <div role="radiogroup" aria-label="Instructor" className="mt-3 flex flex-wrap gap-1.5">
+        <WhoChip active={who === 'all'} onClick={() => setWho('all')}>
+          All instructors
+        </WhoChip>
+        {instructors.map((i) => (
+          <WhoChip key={i.id} active={who === i.id} onClick={() => setWho(i.id)}>
+            {i.id === profile?.id ? 'My students' : i.name}
+          </WhoChip>
+        ))}
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -203,7 +224,7 @@ function StudentsScreen() {
       <div className="mt-4 space-y-4">
         {!searching ? (
           <p className="text-sm text-fg-subtle">
-            Type at least {MIN_CHARS} letters of a name, or pick Paid / Not paid.
+            Type at least {MIN_CHARS} letters of a name, or pick an instructor or Paid / Not paid.
           </p>
         ) : loading && rows.length === 0 ? (
           <div className="flex justify-center py-10 text-fg-subtle">
@@ -211,8 +232,10 @@ function StudentsScreen() {
           </div>
         ) : students.length === 0 ? (
           <p className="rounded-xl bg-surface p-6 text-center text-sm text-fg-subtle ring-1 ring-line">
-            {filtering
-              ? `No ${payment === 'unpaid' ? 'unpaid' : 'paid'} lessons${term.length >= MIN_CHARS ? ` for “${term}”` : ''}.`
+            {filtering || instructorId
+              ? `No ${payment === 'unpaid' ? 'unpaid ' : payment === 'paid' ? 'paid ' : ''}lessons${
+                  instructorId ? ` for ${who === profile?.id ? 'your students' : names.get(who) ?? 'this instructor'}` : ''
+                }${term.length >= MIN_CHARS ? ` matching “${term}”` : ''}.`
               : `No lessons found for “${term}”.`}
           </p>
         ) : (
@@ -315,6 +338,24 @@ function StudentCard({ student, names, profile, savingId, onTogglePaid }) {
         })}
       </ul>
     </section>
+  )
+}
+
+function WhoChip({ active, onClick, children }) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={active}
+      onClick={onClick}
+      className={`rounded-lg px-3 py-1.5 text-xs font-semibold tracking-wide uppercase transition-all duration-150 active:scale-95 ${
+        active
+          ? 'bg-surface-3 text-fg ring-1 ring-line-strong'
+          : 'border border-line bg-surface text-fg-subtle hover:text-fg-muted'
+      }`}
+    >
+      {children}
+    </button>
   )
 }
 

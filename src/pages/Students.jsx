@@ -37,12 +37,14 @@ const PAYMENT_FILTERS = [
 ]
 
 function StudentsScreen() {
-  const { profile, isAdmin } = useAuth()
+  const { profile, isAdmin, ownScheduleOnly } = useAuth()
   const [params, setParams] = useSearchParams()
   const [query, setQuery] = useState(params.get('q') ?? '')
   // Instructors start on their own students; admins on everyone.
-  const [who, setWho] = useState(
-    () => params.get('who') ?? (!isAdmin && profile?.role === 'instructor' ? profile.id : 'all'),
+  const [who, setWho] = useState(() =>
+    ownScheduleOnly
+      ? profile.id
+      : params.get('who') ?? (!isAdmin && profile?.role === 'instructor' ? profile.id : 'all'),
   )
   const [instructors, setInstructors] = useState([])
   const [payment, setPayment] = useState(() =>
@@ -59,10 +61,17 @@ function StudentsScreen() {
     fetchUsers()
       .then((users) => {
         setNames(new Map(users.map((u) => [u.id, u.name])))
-        setInstructors(users.filter((u) => u.role === 'instructor' && u.active !== false))
+        setInstructors(
+          users.filter(
+            (u) =>
+              u.role === 'instructor' &&
+              u.active !== false &&
+              (!ownScheduleOnly || u.id === profile?.id),
+          ),
+        )
       })
       .catch(() => {})
-  }, [])
+  }, [ownScheduleOnly, profile?.id])
 
   const term = query.trim()
   const filtering = payment !== 'all'
@@ -158,9 +167,11 @@ function StudentsScreen() {
       </div>
 
       <div role="radiogroup" aria-label="Instructor" className="mt-3 flex flex-wrap gap-1.5">
-        <WhoChip active={who === 'all'} onClick={() => setWho('all')}>
-          All instructors
-        </WhoChip>
+        {!ownScheduleOnly && (
+          <WhoChip active={who === 'all'} onClick={() => setWho('all')}>
+            All instructors
+          </WhoChip>
+        )}
         {instructors.map((i) => (
           <WhoChip key={i.id} active={who === i.id} onClick={() => setWho(i.id)}>
             {i.id === profile?.id ? 'My students' : i.name}

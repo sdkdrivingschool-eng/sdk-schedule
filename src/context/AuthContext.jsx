@@ -49,7 +49,7 @@ export function AuthProvider({ children }) {
 
     supabase
       .from('users')
-      .select('id, email, name, role, admin_access')
+      .select('id, email, name, role, admin_access, own_schedule_only')
       .eq('id', userId)
       .maybeSingle()
       .then(({ data, error }) => {
@@ -72,6 +72,9 @@ export function AuthProvider({ children }) {
       // admin_access, not role: an instructor can hold admin rights and still
       // be a bookable instructor, so the permission is its own column.
       isAdmin: profile?.admin_access === true,
+      // Some instructors see only their own diary (users.own_schedule_only);
+      // the database enforces it, the screens just don't offer the rest.
+      ownScheduleOnly: profile?.own_schedule_only === true && profile?.admin_access !== true,
       signIn: (email, password) =>
         supabase.auth.signInWithPassword({ email, password }),
       signOut: () => supabase.auth.signOut(),

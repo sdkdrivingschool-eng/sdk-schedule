@@ -17,7 +17,7 @@ import { Button, ErrorNote, Spinner } from '../components/ui'
 const ALL = 'all'
 
 function ScheduleScreen() {
-  const { profile, isAdmin } = useAuth()
+  const { profile, isAdmin, ownScheduleOnly } = useAuth()
   const { count: unassignedCount } = useUnassignedCount()
 
   const [users, setUsers] = useState([])
@@ -33,7 +33,8 @@ function ScheduleScreen() {
   // The active tab lives in the URL so it survives a reload and can be linked.
   // ?instructor=<id> selects one column, ?view=all selects the grid.
   const [searchParams, setSearchParams] = useSearchParams()
-  const tab = searchParams.get('instructor') ?? ALL
+  // Instructors limited to their own diary always sit on their own tab.
+  const tab = ownScheduleOnly && profile ? profile.id : (searchParams.get('instructor') ?? ALL)
 
   const setTab = useCallback(
     (next) => {
@@ -48,16 +49,22 @@ function ScheduleScreen() {
   // Inactive instructors (e.g. off the road for a while) are hidden
   // everywhere here; the database already treats them as never free.
   const instructors = useMemo(
-    () => users.filter((u) => u.role === 'instructor' && u.active !== false),
-    [users],
+    () =>
+      users.filter(
+        (u) =>
+          u.role === 'instructor' &&
+          u.active !== false &&
+          (!ownScheduleOnly || u.id === profile?.id),
+      ),
+    [users, ownScheduleOnly, profile?.id],
   )
 
   // A tab pointing at an instructor who no longer exists would render an empty
   // grid with no way back, so fall back to the full view.
   useEffect(() => {
-    if (tab === ALL || instructors.length === 0) return
+    if (ownScheduleOnly || tab === ALL || instructors.length === 0) return
     if (!instructors.some((i) => i.id === tab)) setTab(ALL)
-  }, [tab, instructors, setTab])
+  }, [tab, instructors, setTab, ownScheduleOnly])
 
   const visibleInstructors = useMemo(() => {
     if (tab === ALL) return instructors
@@ -198,13 +205,15 @@ function ScheduleScreen() {
           {/* Instructor filter — bordered toolbar, active tab reads as a pressed pill */}
           <div className="mt-3 overflow-x-auto rounded-xl border border-line bg-surface p-1.5">
             <nav className="flex gap-1" aria-label="Instructor">
-              <FilterTab
-                active={tab === ALL}
-                onClick={() => setTab(ALL)}
-                icon={<GridIcon />}
-              >
-                All instructors
-              </FilterTab>
+              {!ownScheduleOnly && (
+                <FilterTab
+                  active={tab === ALL}
+                  onClick={() => setTab(ALL)}
+                  icon={<GridIcon />}
+                >
+                  All instructors
+                </FilterTab>
+              )}
               {instructors.map((i) => (
                 <FilterTab
                   key={i.id}
